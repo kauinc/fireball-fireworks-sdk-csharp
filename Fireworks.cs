@@ -20,6 +20,7 @@ using Polly.Timeout;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -621,21 +622,76 @@ namespace Fireball.Fireworks
             return (long)timeSpan.TotalSeconds;
         }
     }
+    
+    public sealed class FireworksHttpOptions
+    {
+        public TimeSpan AttemptTimeout { get; set; } = TimeSpan.FromSeconds(2);
+        public int RetryCount { get; set; } = 2;
+        public TimeSpan RetryBaseDelay { get; set; } = TimeSpan.FromMilliseconds(250);
+        public TimeSpan TotalTimeout { get; set; } = TimeSpan.FromSeconds(8);
+
+        internal static FireworksHttpOptions FromEnvironment()
+        {
+            var options = new FireworksHttpOptions();
+
+            if (TryReadSeconds("FIREWORKS_HTTP_ATTEMPT_TIMEOUT_SEC", out var attempt))
+            {
+                options.AttemptTimeout = attempt;
+            }
+
+            if (TryReadSeconds("FIREWORKS_HTTP_TOTAL_TIMEOUT_SEC", out var total))
+            {
+                options.TotalTimeout = total;
+            }
+
+            if (int.TryParse(Environment.GetEnvironmentVariable("FIREWORKS_HTTP_RETRY_COUNT"), out var retries)
+                && retries >= 0)
+            {
+                options.RetryCount = retries;
+            }
+
+            return options;
+        }
+
+        private static bool TryReadSeconds(string variable, out TimeSpan value)
+        {
+            value = default;
+            var raw = Environment.GetEnvironmentVariable(variable);
+            if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+                && seconds > 0)
+            {
+                value = TimeSpan.FromSeconds(seconds);
+                return true;
+            }
+            return false;
+        }
+    }
 
     public static class FireballServerExtensions
     {
         public static IServiceCollection AddFireworks(this IServiceCollection services)
+            => services.AddFireworks(configureHttp: null);
+
+        public static IServiceCollection AddFireworks(this IServiceCollection services,
+                                                      Action<FireworksHttpOptions> configureHttp)
         {
             services.AddFireworksRng();
+
+            // defaults <- environment <- code, in that order of precedence
+            var httpOptions = FireworksHttpOptions.FromEnvironment();
+            configureHttp?.Invoke(httpOptions);
+
+            var attemptTimeoutPolicy = Policy.TimeoutAsync<HttpResponseMessage>(httpOptions.AttemptTimeout);
 
             var retryPolicy = HttpPolicyExtensions
                       .HandleTransientHttpError()
                       .Or<TimeoutRejectedException>()
                       .Or<TaskCanceledException>()
-                      .WaitAndRetryAsync(3, retryCount => TimeSpan.FromSeconds(retryCount));
+                      .WaitAndRetryAsync(httpOptions.RetryCount,
+                                         retryCount => httpOptions.RetryBaseDelay * retryCount);
 
-            var timeoutPolicy = Policy.TimeoutAsync<HttpResponseMessage>(5);
-            var wrappedPolicy = retryPolicy.WrapAsync(timeoutPolicy);
+            var totalTimeoutPolicy = Policy.TimeoutAsync<HttpResponseMessage>(httpOptions.TotalTimeout);
+            var wrappedPolicy = Policy.WrapAsync(totalTimeoutPolicy, retryPolicy, attemptTimeoutPolicy);
 
             services.AddHttpClient(Communicator.CLIENT_NAME,
                 client =>

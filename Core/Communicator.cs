@@ -110,7 +110,18 @@ namespace Fireball.Fireworks.Core
 
             _logger.LogDebug($"Send {httpRequest.Method.Method} request to: {httpRequest.RequestUri}");
             var httpClient = _httpClientFactory.CreateClient(CLIENT_NAME);
-            var httpResponse = await httpClient.SendAsync(httpRequest);
+
+            HttpResponseMessage httpResponse;
+            try
+            {
+                httpResponse = await httpClient.SendAsync(httpRequest);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError($"Send {httpRequest.Method.Method} to {httpRequest.RequestUri} failed: " +
+                                 $"{e.GetType().Name}: {e.Message}");
+                throw;
+            }
 
             try
             {
@@ -123,7 +134,7 @@ namespace Fireball.Fireworks.Core
                 else
                 {
                     result.Error = ParseErrors(contentString);
-                    if (result.Error != null && result.Error.errorCode.Equals("M1"))
+                    if (string.Equals(result.Error?.errorCode, "M1", StringComparison.Ordinal))
                     {
                         _logger.LogWarning($"Send {httpRequest.Method.Method} Error: {contentString} (Code {httpResponse.StatusCode})");
                     }
@@ -157,7 +168,7 @@ namespace Fireball.Fireworks.Core
                 }
                 catch (Exception)
                 {
-                    error = JsonConvert.DeserializeObject<List<Error>>(content)?.First();
+                    error = JsonConvert.DeserializeObject<List<Error>>(content)?.FirstOrDefault();
                 }
             }
             catch
@@ -168,6 +179,16 @@ namespace Fireball.Fireworks.Core
                     errorMessage = content
                 };
             }
+            
+            if (error != null && error.errorCode == null && error.errorMessage == null)
+            {
+                error = new Error()
+                {
+                    errorCode = "N/A",
+                    errorMessage = content
+                };
+            }
+
             return error;
         }
     }
