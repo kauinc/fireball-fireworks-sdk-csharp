@@ -21,6 +21,8 @@ namespace Fireball.Fireworks.MultiplayerModule
         Task<GameSession> CreateGameSession<T>(List<Player> players, T gameState, BaseMessage message) where T : class;
         Task<GameSession> CreateGameSession<T>(List<Player> players, T gameState, DateTime endTime, BaseMessage message) where T : class;
         Task<bool> AddPlayerToGameSession(string gameSessionId, Player player);
+        Task<GameSession> FindExternalSession(BaseMessage scope, string externalSessionId);
+        Task<GameSession> GetOrCreateExternalSession<T>(BaseMessage scope, string externalSessionId, T gameState) where T : class;
         Task<bool> RemovePlayerFromGameSession(string gameSessionId, string playerId);
         Task<bool> CloseGameSession(string sessionId);
 
@@ -99,6 +101,22 @@ namespace Fireball.Fireworks.MultiplayerModule
                 null,
                 new AutoComplete(endTime));
         }
+        public Task<GameSession> FindExternalSession(BaseMessage scope, string externalSessionId) =>
+            _session.FindExternalSession(ExternalRequest(scope, externalSessionId, null));
+
+        public Task<GameSession> GetOrCreateExternalSession<T>(BaseMessage scope, string externalSessionId, T gameState) where T : class =>
+            _session.GetOrCreateExternalSession(ExternalRequest(scope, externalSessionId, JsonConvert.SerializeObject(gameState)));
+
+        private static ExternalSessionMessage ExternalRequest(BaseMessage scope, string externalSessionId, string gameState) =>
+            new ExternalSessionMessage
+            {
+                GameId = scope.GameId,
+                Environment = scope.Environment,
+                GameMode = scope.GameMode,
+                ExternalSessionId = externalSessionId,
+                GameState = gameState
+            };
+
         public async Task<bool> AddPlayerToGameSession(string gameSessionId, Player player)
         {
             _logger.LogInfo($"Add Player = {player.PlayerId} to GameSession = {gameSessionId}");

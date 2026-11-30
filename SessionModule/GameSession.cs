@@ -8,6 +8,9 @@ namespace Fireball.Fireworks.SessionModule
     public class GameSession
     {
         public string Id { get; set; }
+        public string ExternalSessionId { get; set; }
+        public bool Active { get; set; }
+        public DateTime LockTimeout { get; set; }
         public string GameId { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
