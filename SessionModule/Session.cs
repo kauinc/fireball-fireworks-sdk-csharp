@@ -12,6 +12,8 @@ namespace Fireball.Fireworks.SessionModule
     {
         Task<GameSession> CreateSession<T>(string gameId, string gameMode, string environment, List<Player> players, T defaultGameState = null, string replayId = null, Lock lockObj = null, AutoComplete autoComplete = null) where T : class;
         Task<List<GameSession>> FindSessions(string gameId, string gameMode, string environment, string operatorId, string operatorPlayerId, string operatorSessionId = null);
+        Task<GameSession> FindExternalSession(ExternalSessionMessage request);
+        Task<GameSession> GetOrCreateExternalSession(ExternalSessionMessage request);
 
         Task<GameSession> GetSession(string sessionId);
         Task<GameSession> GetSessionWithLock(string sessionId, string lockId, DateTime lockTimeout);
@@ -125,6 +127,21 @@ namespace Fireball.Fireworks.SessionModule
             return null;
         }
 
+
+        public Task<GameSession> FindExternalSession(ExternalSessionMessage request) =>
+            CallExternalSession("find", request);
+
+        public async Task<GameSession> GetOrCreateExternalSession(ExternalSessionMessage request) =>
+            await CallExternalSession("get-or-create", request)
+                ?? throw new InvalidOperationException("Fireball returned no external session after creation.");
+
+        private async Task<GameSession> CallExternalSession(string action, ExternalSessionMessage request)
+        {
+            var result = await _communicator.Post<GameSessionResult>(URL_SESSION + "external/" + action, request.ToJson());
+            if (result?.IsSuccess != true || result.Response == null)
+                throw new InvalidOperationException("Fireball external session request failed.");
+            return result.Response.Session;
+        }
 
         public async Task<GameSession> GetSession(string sessionId)
         {

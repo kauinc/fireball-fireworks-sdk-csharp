@@ -4,6 +4,15 @@ using Fireball.Fireworks.Models;
 
 namespace Fireball.Fireworks.SessionModule
 {
+    public class ExternalSessionMessage : JsonMessage
+    {
+        public string GameId { get; set; }
+        public string Environment { get; set; }
+        public string GameMode { get; set; }
+        public string ExternalSessionId { get; set; }
+        public string GameState { get; set; }
+    }
+
     public class GetSessionMessage : JsonMessage
     {
         public string Environment { get; set; }
